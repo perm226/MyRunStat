@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-tools="${BUILD_TOOLS:-${ANDROID_HOME:-}/build-tools/34.0.0}"
-platform="${ANDROID_JAR:-${ANDROID_HOME:-}/platforms/android-34/android.jar}"
+# Defaults match this Mac (Android Studio JDK and SDK); override with JAVA_HOME, ANDROID_HOME, BUILD_TOOLS or ANDROID_JAR.
+export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
+export PATH="$JAVA_HOME/bin:$PATH"
+sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+tools="${BUILD_TOOLS:-$sdk/build-tools/36.1.0}"
+platform="${ANDROID_JAR:-$sdk/platforms/android-36/android.jar}"
 mkdir -p build
 stage=$(mktemp -d build/tmp.XXXXXXXX)
+trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/classes"
 javac -encoding UTF-8 --release 8 -cp "$platform" -d "$stage/classes" Main.java
 java -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib "$platform" --output "$stage" "$stage"/classes/app/runlocal/offline/*.class

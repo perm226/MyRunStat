@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test)",
+      "Bash(npm run build)",
+      "Bash(npm ci)",
+      "Bash(bash build.sh)",
+      "Bash(node android-test.cjs)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": [
+      "Read(./signing/**)",
+      "Edit(./signing/**)",
+      "Bash(cat signing/*)"
+    ]
+  }
+}

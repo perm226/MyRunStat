@@ -6,12 +6,24 @@ Offline Android app (Java WebView + SQLite, HTML/CSS/JS, SVG, local Tesseract.js
 - assets/index.html, app.js, analytics.js, ocr.js: UI, journal, charts and OCR.
 - AndroidManifest.xml and res/: Android configuration and icon.
 
+## Setup (this Mac)
+
+- JDK: the one bundled with Android Studio (`/Applications/Android Studio.app/Contents/jbr/Contents/Home`, JDK 25).
+- Android SDK: `~/Library/Android/sdk`, Build Tools 36.1.0, platform android-36. The app still targets API 34 (`targetSdkVersion` in AndroidManifest.xml).
+- `~/.zshrc` sets `JAVA_HOME`, `ANDROID_HOME` and puts `adb` on PATH.
+- Node.js 24 and Google Chrome for the tests.
+
+build.sh uses these paths by default. Override with `JAVA_HOME`, `ANDROID_HOME`, `BUILD_TOOLS` or `ANDROID_JAR` if they change.
+
 ## Build
 
-Use Bash, zip, JDK 17 on PATH, Android SDK platform 34 and Build Tools 34.0.0. Set ANDROID_HOME to the SDK directory, or set BUILD_TOOLS and ANDROID_JAR explicitly. Run bash build.sh for build/unsigned.apk. The bundled OCR assets do not require npm to build.
+- `npm run build` → `build/unsigned.apk`. The bundled OCR assets do not require npm to build.
+- `npm run build:signed` → `build/RunLocal-1.4.apk`, signed with the keystore in `signing/` (`runlocal.p12`, password on the first line of `signing.pass`).
 
-For an installable build, set RUNLOCAL_KEYSTORE and RUNLOCAL_PASS_FILE to absolute paths outside the repository before building. The password file contains the keystore password on the first line. The signed result is build/RunLocal-1.4.apk. Updates require the original signing key and an increased versionCode in AndroidManifest.xml. Never commit signing files.
+`signing/` is ignored by git. Keep a backup of it elsewhere: updates require the original signing key and an increased versionCode in AndroidManifest.xml. Never commit signing files.
+
+Install on a connected phone: `adb install -r build/RunLocal-1.4.apk`.
 
 ## Tests
 
-With Node.js and Google Chrome installed, run npm ci and node android-test.cjs. The tests use Chrome, a simulated Android bridge and synthetic images, not an Android device.
+`npm ci` once, then `npm test`. The tests use Chrome, a simulated Android bridge and synthetic images, not an Android device.
