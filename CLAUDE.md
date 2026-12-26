@@ -8,8 +8,8 @@ Personal app: one user (the owner), sideloaded on their own phone, not published
 
 - Build: `npm run build` (= `bash build.sh`) → `build/unsigned.apk`. Defaults to Android Studio's JDK 25 and `~/Library/Android/sdk` with Build Tools 36.1.0 / android-36 (see README "Setup").
 - Test: `npm test` (= `node android-test.cjs`). ~10 s, needs Google Chrome. Run after any change to `assets/`.
-- Signed build: only when the user asks. `npm run build:signed` → `build/RunLocal-1.5.apk`, using `signing/`.
-- Install on phone: `adb install -r build/RunLocal-1.5.apk` (only when asked).
+- Signed build: only when the user asks. `npm run build:signed` → `build/RunLocal-1.6.apk`, using `signing/`.
+- Install on phone: `adb install -r build/RunLocal-1.6.apk` (only when asked).
 
 ## Layout
 
