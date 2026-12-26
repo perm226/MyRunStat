@@ -28,28 +28,31 @@ function measure(run,key){
  if(key==='efficiency')return run.hr>0?6000000*run.km/(elapsed*run.hr):NaN
  return run[key]==null||run[key]===''?NaN:Number(run[key])
 }
+const adjustments=[{id:'temp',name:'Temperature',color:'#d16b29'},{id:'feels',name:'Feels Like',color:'#c2397a'},{id:'distance',name:'Distance',color:'#2b7bbb'}]
 function graph(id,key,list){
  const panel=get(id)
- const mode=get('mode').value
- const distance=mode==='distance',reference=Number(get('refKm').value)
- const factor=key!=='efficiency'||mode==='original'?0:distance?(reference>0?Number(get('riegel').value)-1:0):Number(get(mode==='temp'?'factor':'feelFactor').value)
+ const reference=Number(get('refKm').value)
+ const picked=key==='efficiency'?adjustments.filter(({id})=>get('modes').querySelector('[value='+id+']').checked).map(item=>({...item,factor:item.id==='distance'?reference>0?Number(get('riegel').value)-1:0:Number(get(item.id==='temp'?'factor':'feelFactor').value)})):[]
+ const active=picked.filter(item=>item.factor>0)
  const points=[]
  for(const run of list.slice().reverse()){
   const value=measure(run,key)
   if(!Number.isFinite(value))continue
-  const temp=mode==='original'||distance?NaN:measure(run,mode)
-  const adjustedHr=Number(run.hr)-factor*(temp-25)
-  const adjusted=factor>0?distance?value*(run.km/reference)**factor:adjustedHr>0?value*run.hr/adjustedHr:NaN:NaN
-  points.push({run,value,adjusted,stamp:+new Date(run.date+'T'+run.time)})
+  const point={run,value,stamp:+new Date(run.date+'T'+run.time)}
+  for(const {id,factor} of active){
+   const adjustedHr=Number(run.hr)-factor*(measure(run,id)-25)
+   point[id]=id==='distance'?value*(run.km/reference)**factor:adjustedHr>0?value*run.hr/adjustedHr:NaN
+  }
+  points.push(point)
  }
  if(key==='efficiency'){
-  get('settings').hidden=mode==='original'
-  get('tempLabel').hidden=mode!=='temp'
-  get('feelsLabel').hidden=mode!=='feels'
-  get('distanceLabel').hidden=!distance
-  get('weatherNote').hidden=distance
-  const adjustedCount=points.filter(point=>Number.isFinite(point.adjusted)).length
-  get('adjustInfo').textContent=distance?factor>0?'ปรับทุกรอบให้เทียบเท่า '+reference+' กม. · รอบที่ไกลกว่าค่าจะสูงขึ้น รอบที่สั้นกว่าค่าจะต่ำลง':'กรอกเลขชี้กำลังมากกว่า 1 และระยะอ้างอิงมากกว่า 0':factor>0?'ปรับได้ '+adjustedCount+' จาก '+points.length+' ครั้งที่มี HR · ข้ามรายการที่ไม่มีค่าอากาศหรือ HR หลังปรับไม่เป็นบวก':'กรอกค่ามากกว่า 0 เพื่อแสดงเส้นเปรียบเทียบ'
+  const chosen=id=>picked.some(item=>item.id===id)
+  get('settings').hidden=!picked.length
+  get('tempLabel').hidden=!chosen('temp')
+  get('feelsLabel').hidden=!chosen('feels')
+  get('distanceLabel').hidden=!chosen('distance')
+  get('weatherNote').hidden=!chosen('temp')&&!chosen('feels')
+  get('adjustInfo').textContent=picked.map(({id,name,factor})=>name+': '+(id==='distance'?factor>0?'ปรับทุกรอบให้เทียบเท่า '+reference+' กม. · รอบที่ไกลกว่าค่าจะสูงขึ้น รอบที่สั้นกว่าค่าจะต่ำลง':'กรอกเลขชี้กำลังมากกว่า 1 และระยะอ้างอิงมากกว่า 0':factor>0?'ปรับได้ '+points.filter(point=>Number.isFinite(point[id])).length+' จาก '+points.length+' ครั้งที่มี HR · ข้ามรายการที่ไม่มีค่าอากาศหรือ HR หลังปรับไม่เป็นบวก':'กรอกค่ามากกว่า 0 เพื่อแสดงเส้นเปรียบเทียบ')).join('\n')
  }
  if(!points.length){
   panel.innerHTML='<small>'+(key==='efficiency'?'ต้องมีระยะทาง ระยะเวลา และ HR เฉลี่ย':'ยังไม่มีข้อมูลสำหรับตัวชี้วัดนี้')+'</small>'
@@ -57,7 +60,7 @@ function graph(id,key,list){
  }
  if(key==='efficiency')movingAverage(points)
  const format=value=>key==='pace'?clock(value,true):key==='duration'?clock(value):String(+value.toFixed(2))
- const values=points.flatMap(point=>[point.value,point.adjusted]).filter(Number.isFinite)
+ const values=points.flatMap(point=>[point.value,...active.map(item=>point[item.id])]).filter(Number.isFinite)
  const ticks=axisTicks(key,values)
  const bottom=ticks[0],top=ticks[ticks.length-1]
  const first=points[0],last=points[points.length-1]
@@ -71,15 +74,15 @@ function graph(id,key,list){
  for(const point of first.stamp===last.stamp?[first]:[first,last]){
   drawing+='<text x="'+horizontal(point)+'" y="174" text-anchor="'+(first.stamp===last.stamp?'middle':point===first?'start':'end')+'">'+day(point.run)+'</text>'
  }
- for(const [field,color] of [['value','#13725d'],['adjusted','#d16b29'],['average','#5852c5']]){
+ for(const [field,color] of [['value','#13725d'],...active.map(item=>[item.id,item.color]),['average','#5852c5']]){
   const valid=points.filter(point=>Number.isFinite(point[field]))
   if(!valid.length)continue
   const coords=valid.map(point=>horizontal(point)+','+vertical(point[field])).join(' ')
-  if(field==='adjusted'){
+  if(active.some(item=>item.id===field)){
    let connected=false,path=''
    for(const point of points){
-    if(!Number.isFinite(point.adjusted)){connected=false;continue}
-    path+=(connected?'L':'M')+horizontal(point)+' '+vertical(point.adjusted)+' '
+    if(!Number.isFinite(point[field])){connected=false;continue}
+    path+=(connected?'L':'M')+horizontal(point)+' '+vertical(point[field])+' '
     connected=true
    }
    drawing+='<path fill="none" stroke="'+color+'" stroke-width="2" d="'+path+'"/>'
@@ -91,9 +94,9 @@ function graph(id,key,list){
   }
   for(const point of valid)drawing+='<circle cx="'+horizontal(point)+'" cy="'+vertical(point[field])+'" r="'+(valid.length>60?1.6:3.5)+'" fill="'+color+'"/>'
  }
- panel.innerHTML='<small>'+points.length+' ครั้ง · แตะกราฟเพื่อดูค่า'+(key==='pace'?' · เร็วขึ้นอยู่ด้านบน':'')+'</small><svg viewBox="0 0 350 182">'+drawing+'<line y1="10" y2="155" stroke="#62776f" stroke-dasharray="3 4"/></svg><output></output>'
+ panel.innerHTML='<small>'+points.length+' ครั้ง · แตะกราฟเพื่อดูค่า'+(key==='pace'?' · เร็วขึ้นอยู่ด้านบน':'')+'</small><svg viewBox="0 0 350 182">'+drawing+'<line y1="10" y2="155" stroke="#62776f" stroke-dasharray="3 4"/></svg><output></output>'+skippedText(list,points,key==='efficiency'?'ไม่มี HR':'ไม่มีค่านี้')+active.map(({id,name})=>{const shown=points.filter(point=>Number.isFinite(point[id]));return shown.length<points.length?skippedText(points.map(point=>point.run).reverse(),shown,'เส้น '+name+' ไม่มีค่า'):''}).join('')
  if(key==='efficiency'){
-  panel.insertAdjacentHTML('afterbegin',legend([['ค่าดิบ','#13725d'],['เฉลี่ย 7 ครั้ง','#5852c5'],...(factor>0?[['ปรับ '+get('mode').selectedOptions[0].text,'#d16b29']]:[])]))
+  panel.insertAdjacentHTML('afterbegin',legend([['ค่าดิบ','#13725d'],['เฉลี่ย 7 ครั้ง','#5852c5'],...active.map(item=>['ปรับ '+item.name,item.color])]))
   if(points.length<7)panel.insertAdjacentHTML('beforeend','<small>เส้นเฉลี่ยเริ่มเมื่อมีข้อมูล HR ครบ 7 ครั้งในช่วงที่เลือก</small>')
  }
  const svg=panel.querySelector('svg')
@@ -101,7 +104,7 @@ function graph(id,key,list){
   const marker=svg.querySelector('line')
   marker.setAttribute('x1',horizontal(point))
   marker.setAttribute('x2',horizontal(point))
-  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+format(point.value)+(Number.isFinite(point.average)?' · เฉลี่ย 7 ครั้ง '+format(point.average):'')+(factor>0?' · ปรับแล้ว '+(Number.isFinite(point.adjusted)?format(point.adjusted):'—'):'')
+  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+format(point.value)+(Number.isFinite(point.average)?' · เฉลี่ย 7 ครั้ง '+format(point.average):'')+active.map(item=>' · ปรับ '+item.name+' '+(Number.isFinite(point[item.id])?format(point[item.id]):'—')).join('')
  }
  svg.onclick=event=>{
   const bounds=svg.getBoundingClientRect()
@@ -136,7 +139,7 @@ get('add').onclick=()=>openForm();get('closeBtn').onclick=()=>editor.close();edi
 get('historyList').onclick=event=>{const id=event.target.dataset.id;if(id)openForm(id==='demo'?sample:runs.find(run=>run.id===id))}
 get('demo').onclick=()=>{showDemo=!showDemo;get('period').value='0';render()}
 get('factor').oninput=get('feelFactor').oninput=get('riegel').oninput=get('refKm').oninput=render
-get('mode').onchange=get('colorBy').onchange=get('weatherBy').onchange=render
+get('modes').onchange=get('colorBy').onchange=get('weatherBy').onchange=render
 get('metric').onchange=get('period').onchange=render
 const retry=document.createElement('button')
 retry.type='button'

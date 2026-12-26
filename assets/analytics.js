@@ -5,6 +5,11 @@ function validTime(run){
 function legend(items){
  return '<div class="legend">'+items.map(([name,color])=>'<span style="--tone:'+color+'">'+name+'</span>').join('')+'</div>'
 }
+// บอกวันที่ของรายการที่กราฟข้าม เพื่อไม่ให้จุดหายไปเงียบ ๆ
+function skippedText(list,points,reason){
+ const skipped=list.filter(run=>!points.some(point=>point.run===run))
+ return skipped.length?'<small class="skipped">แสดง '+points.length+' จาก '+list.length+' ครั้ง · '+reason+': '+skipped.slice(0,5).map(day).join(', ')+(skipped.length>5?' และอีก '+(skipped.length-5)+' ครั้ง':'')+' · เติมได้ที่แท็บ Data → แก้ไข</small>':''
+}
 // ช่วงแกนของการวิ่งปกติ [ต่ำ, สูง, ระยะห่างเส้น]
 const normalRanges={km:[0,10,2],pace:[300,660,60],hr:[100,180,20],max:[120,200,20],duration:[0,5400,900],temp:[20,40,5],feels:[20,45,5],speed:[4,12,2],cal:[0,600,100],cadence:[100,200,20],steps:[0,10000,2000],efficiency:[60,120,10]}
 function axisTicks(key,values){
@@ -49,7 +54,7 @@ function comparePeriods(group,list,period,start,end){
  const dateText=date=>pad(date.getDate())+'/'+pad(date.getMonth()+1)+'/'+date.getFullYear()
  const last=new Date(end)
  last.setDate(last.getDate()-1)
- const labels={count:'ครั้ง',km:'กม.',pace:'เพซ /กม.',hr:'HR เฉลี่ย',efficiency:'ซม./ครั้ง'}
+ const labels={count:'ครั้ง',km:'กม.',pace:'เพซ /กม.',hr:'HR เฉลี่ย',efficiency:'cm/bpm'}
  const rows=Object.keys(labels).map(key=>{
   const value=currentStats[key],prior=previousStats[key]
   const format=number=>!Number.isFinite(number)?'—':key==='pace'?clock(number,true):String(+number.toFixed(key==='count'?0:key==='hr'?1:2))
@@ -97,14 +102,14 @@ function scatterPlot(list,weather=false){
   const band=!Number.isFinite(point.temp)?3:point.temp<25?0:point.temp<30?1:2
   drawing+='<circle cx="'+point.horizontal+'" cy="'+point.vertical+'" r="5" fill="'+(weather?'#126451':bands[band][1])+'" opacity=".82"/>'
  }
- panel.innerHTML='<small>'+points.length+' ครั้ง · '+(weather?'ข้ามรายการที่ไม่มี HR หรือ '+metric:'ด้านบนคือเพซที่เร็วกว่า')+' · แตะจุดเพื่อดูรายละเอียด</small>'+(weather?'':legend(bands))+'<svg viewBox="0 0 350 190">'+drawing+'<rect width="16" height="16" rx="8" fill="none" stroke="#173d36"/></svg><output></output>'
+ panel.innerHTML='<small>'+points.length+' ครั้ง · '+(weather?'ข้ามรายการที่ไม่มี HR หรือ '+metric:'ด้านบนคือเพซที่เร็วกว่า')+' · แตะจุดเพื่อดูรายละเอียด</small>'+(weather?'':legend(bands))+'<svg viewBox="0 0 350 190">'+drawing+'<rect width="16" height="16" rx="8" fill="none" stroke="#173d36"/></svg><output></output>'+skippedText(list,points,weather?'ไม่มี HR หรือ '+metric:'ไม่มี HR')
  const svg=panel.querySelector('svg'),marker=svg.querySelector('rect')
  let selected
  function show(point){
   selected=point
   marker.setAttribute('x',point.horizontal-8)
   marker.setAttribute('y',point.vertical-8)
-  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+(weather?point.verticalValue.toFixed(2)+' ซม./ครั้ง':point.run.hr+' bpm · '+clock(point.verticalValue,true)+' /กม.')+' · '+metric+' '+(Number.isFinite(point.temp)?point.temp+'°C':'ไม่ระบุ')
+  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+(weather?point.verticalValue.toFixed(2)+' cm/bpm':point.run.hr+' bpm · '+clock(point.verticalValue,true)+' /กม.')+' · '+metric+' '+(Number.isFinite(point.temp)?point.temp+'°C':'ไม่ระบุ')
  }
  svg.onclick=event=>{
   const bounds=svg.getBoundingClientRect()
