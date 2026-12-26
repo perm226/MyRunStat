@@ -1,4 +1,4 @@
-# RunLocal 1.4
+# RunLocal 1.5
 
 Offline Android app (Java WebView + SQLite, HTML/CSS/JS, SVG, local Tesseract.js OCR). No Gradle or backend.
 
@@ -18,11 +18,11 @@ build.sh uses these paths by default. Override with `JAVA_HOME`, `ANDROID_HOME`,
 ## Build
 
 - `npm run build` → `build/unsigned.apk`. The bundled OCR assets do not require npm to build.
-- `npm run build:signed` → `build/RunLocal-1.4.apk`, signed with the keystore in `signing/` (`runlocal.p12`, password on the first line of `signing.pass`).
+- `npm run build:signed` → `build/RunLocal-1.5.apk`, signed with the keystore in `signing/` (`runlocal.p12`, password on the first line of `signing.pass`).
 
 `signing/` is ignored by git. Keep a backup of it elsewhere: updates require the original signing key and an increased versionCode in AndroidManifest.xml. Never commit signing files.
 
-Install on a connected phone: `adb install -r build/RunLocal-1.4.apk`.
+Install on a connected phone: `adb install -r build/RunLocal-1.5.apk`.
 
 ## Tests
 

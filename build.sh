@@ -21,7 +21,7 @@ if [[ -z "${RUNLOCAL_KEYSTORE:-}" ]]; then
   echo "Unsigned: build/unsigned.apk"
   exit 0
 fi
-output=build/RunLocal-1.4.apk
+output=build/RunLocal-1.5.apk
 java -jar "$tools/lib/apksigner.jar" sign --ks "$RUNLOCAL_KEYSTORE" --ks-pass "file:${RUNLOCAL_PASS_FILE:?}" --v4-signing-enabled false --out "$output" build/unsigned.apk
 java -jar "$tools/lib/apksigner.jar" verify --verbose "$output"
 "$tools/zipalign" -c 4 "$output"

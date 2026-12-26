@@ -5,6 +5,18 @@ function validTime(run){
 function legend(items){
  return '<div class="legend">'+items.map(([name,color])=>'<span style="--tone:'+color+'">'+name+'</span>').join('')+'</div>'
 }
+// ช่วงแกนของการวิ่งปกติ [ต่ำ, สูง, ระยะห่างเส้น]
+const normalRanges={km:[0,10,2],pace:[300,660,60],hr:[100,180,20],max:[120,200,20],duration:[0,5400,900],temp:[20,40,5],feels:[20,45,5],speed:[4,12,2],cal:[0,600,100],cadence:[100,200,20],steps:[0,10000,2000],efficiency:[60,120,10]}
+function axisTicks(key,values){
+ let [low,high,step]=normalRanges[key]
+ const min=Math.min(...values),max=Math.max(...values)
+ for(;;step*=2){
+  let bottom=Math.floor(Math.min(low,min-step*0.1)/step)*step
+  if(!['temp','feels'].includes(key))bottom=Math.max(0,bottom)
+  const count=Math.ceil((Math.max(high,max+step*0.1)-bottom)/step)
+  if(count<=6)return Array.from({length:count+1},(_,index)=>bottom+index*step)
+ }
+}
 function movingAverage(points){
  let total=0
  points.forEach((point,index)=>{
@@ -67,21 +79,17 @@ function scatterPlot(list,weather=false){
   return
  }
  const bands=[['ต่ำกว่า 25°','#3373bd'],['25 ถึงต่ำกว่า 30°','#168368'],['30°C ขึ้นไป','#d4622d'],['ไม่ระบุ','#889392']]
- const axis=(key,minSpan)=>{
-  const values=points.map(point=>point[key])
-  const low=Math.min(...values),high=Math.max(...values)
-  const margin=Math.max(minSpan,(high-low)*0.1)
-  return [weather&&key==='horizontalValue'?Math.floor(low-margin):Math.max(0,Math.floor(low-margin)),Math.ceil(high+margin)]
- }
- const [left,right]=axis('horizontalValue',weather?2:3),[low,high]=axis('verticalValue',weather?2:15)
+ const across=axisTicks(weather?key:'hr',points.map(point=>point.horizontalValue)),up=axisTicks(weather?'efficiency':'pace',points.map(point=>point.verticalValue))
+ const left=across[0],right=across[across.length-1],low=up[0],high=up[up.length-1]
  const top=weather?high:low,bottom=weather?low:high
  let drawing=''
- for(let step=0;step<=3;step++){
-  const horizontal=60+step*89,vertical=16+step*48
-  const hr=Math.round(left+(right-left)*step/3)
-  const tick=top+(bottom-top)*step/3
-  const pace=weather?String(+tick.toFixed(1)):clock(tick,true)
-  drawing+='<path d="M60 '+vertical+'H327 M'+horizontal+' 16V160" stroke="#dce6e0"/><text x="53" y="'+(vertical+4)+'" text-anchor="end">'+pace+'</text><text x="'+horizontal+'" y="179" text-anchor="middle">'+hr+'</text>'
+ for(const tick of up){
+  const vertical=16+144*(tick-top)/(bottom-top)
+  drawing+='<path d="M60 '+vertical+'H327" stroke="#dce6e0"/><text x="53" y="'+(vertical+4)+'" text-anchor="end">'+(weather?tick:clock(tick,true))+'</text>'
+ }
+ for(const tick of across){
+  const horizontal=60+267*(tick-left)/(right-left)
+  drawing+='<path d="M'+horizontal+' 16V160" stroke="#dce6e0"/><text x="'+horizontal+'" y="179" text-anchor="middle">'+tick+'</text>'
  }
  for(const point of points){
   point.horizontal=60+267*(point.horizontalValue-left)/(right-left)
@@ -96,7 +104,7 @@ function scatterPlot(list,weather=false){
   selected=point
   marker.setAttribute('x',point.horizontal-8)
   marker.setAttribute('y',point.vertical-8)
-  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+typeName(point.run)+' · '+(weather?point.verticalValue.toFixed(2)+' ซม./ครั้ง':point.run.hr+' bpm · '+clock(point.verticalValue,true)+' /กม.')+' · '+metric+' '+(Number.isFinite(point.temp)?point.temp+'°C':'ไม่ระบุ')
+  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+(weather?point.verticalValue.toFixed(2)+' ซม./ครั้ง':point.run.hr+' bpm · '+clock(point.verticalValue,true)+' /กม.')+' · '+metric+' '+(Number.isFinite(point.temp)?point.temp+'°C':'ไม่ระบุ')
  }
  svg.onclick=event=>{
   const bounds=svg.getBoundingClientRect()

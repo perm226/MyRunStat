@@ -9,10 +9,6 @@ function clock(value,short=false){const rounded=Math.round(value);return (short?
 const day=run=>run.date.split('-').reverse().join('/')
 get('art').innerHTML=Array.from({length:36},(_,index)=>`<path d="M-20 ${300-index*4} C200 ${270-index*8} 220 ${420-index*5} 360 ${160-index*5} S510 ${210-index*7} 650 ${40-index*6}" fill="none" stroke="#9dda97" stroke-width=".8"/>`).join('')
 get('fields').innerHTML=definitions.map(([key,title,type],index)=>`<label>${title}<input name="${key}" type="${type||'number'}" ${index<4?'required':''} ${['temp','feels'].includes(key)?'min="-60" max="60" step="any"':!type?'min="0.01" step="any"':''} ${key==='duration'?'placeholder="HH:MM:SS" pattern="[0-9]{2,3}:[0-5][0-9]:[0-5][0-9]"':''}></label>`).join('')
-const typeOptions=['','Easy Run','Long Run','Tempo','Interval','Race']
-const typeName=run=>typeOptions.includes(run.runType)&&run.runType||'ไม่ระบุ'
-get('runType').innerHTML=typeOptions.map(value=>'<option value="'+value+'">'+(value||'ไม่ระบุ')+'</option>').join('')
-get('filter').innerHTML='<option value="all">ทุกประเภท</option>'+get('runType').innerHTML
 function selectedRange(period,now=new Date()){
  const end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
  const start=new Date(end)
@@ -62,14 +58,13 @@ function graph(id,key,list){
  if(key==='efficiency')movingAverage(points)
  const format=value=>key==='pace'?clock(value,true):key==='duration'?clock(value):String(+value.toFixed(2))
  const values=points.flatMap(point=>[point.value,point.adjusted]).filter(Number.isFinite)
- const low=Math.min(...values),high=Math.max(...values)
- const margin=Math.max((high-low)*0.12,high===low?Math.abs(high)*0.05:0,0.1)
- const bottom=low-margin,top=high+margin
+ const ticks=axisTicks(key,values)
+ const bottom=ticks[0],top=ticks[ticks.length-1]
  const first=points[0],last=points[points.length-1]
  const horizontal=point=>first.stamp===last.stamp?195:64+259*(point.stamp-first.stamp)/(last.stamp-first.stamp)
  const vertical=value=>18+132*(key==='pace'?value-bottom:top-value)/(top-bottom)
  let drawing=''
- for(const value of new Set([low,(low+high)/2,high])){
+ for(const value of ticks){
   const height=vertical(value)
   drawing+='<path d="M62 '+height+'H329" stroke="#dce6e0"/><text x="58" y="'+(height+4)+'" text-anchor="end">'+format(value)+'</text>'
  }
@@ -118,8 +113,7 @@ function graph(id,key,list){
 function render(){
  const period=get('period').value
  const [start,end]=selectedRange(period)
- const filter=get('filter').value
- const group=(showDemo?[sample]:runs).filter(run=>filter==='all'||(run.runType||'')===filter)
+ const group=showDemo?[sample]:runs
  const list=group.filter(run=>{
   const date=new Date(run.date+'T00:00')
   return period==='0'||(date>=start&&date<end)
@@ -132,18 +126,18 @@ function render(){
  scatterPlot(list,true)
  graph('efficiency','efficiency',list)
  graph('plot',get('metric').value,list)
- get('historyList').innerHTML=list.map(run=>`<div class="row"><div><b>${day(run)} · ${run.time}</b><small>${typeName(run)} · Huawei Health</small></div><b>${run.km} กม.</b><div>${run.duration} · ${clock(seconds(run)/run.km,true)} /กม.</div><button data-id="${run.id||'demo'}">${showDemo?'ใช้ข้อมูลนี้':'แก้ไข'}</button></div>`).join('')||'<p style="margin-top:18px">เลือก “เพิ่มการวิ่ง” เพื่อแนบภาพ Huawei Health</p>'
+ get('historyList').innerHTML=list.map(run=>`<div class="row"><div><b>${day(run)} · ${run.time}</b><small>Huawei Health</small></div><b>${run.km} กม.</b><div>${run.duration} · ${clock(seconds(run)/run.km,true)} /กม.</div><button data-id="${run.id||'demo'}">${showDemo?'ใช้ข้อมูลนี้':'แก้ไข'}</button></div>`).join('')||'<p style="margin-top:18px">เลือก “เพิ่มการวิ่ง” เพื่อแนบภาพ Huawei Health</p>'
  get('demo').textContent=showDemo?'กลับไปข้อมูลของฉัน':'ดูตัวอย่างจากภาพ';get('exportData').disabled=!runs.length||showDemo
 }
 const form=get('form'),editor=get('editor')
 function fill(data){for(const [key] of definitions)form.elements[key].value=data[key]??''}
-function openForm(run={}){resetScan();editing=run.id;form.reset();fill(run);get('runType').value=run.runType||'';get('remove').hidden=!editing;get('preview').removeAttribute('src');get('notice').textContent='';get('save').disabled=false;editor.showModal()}
+function openForm(run={}){resetScan();editing=run.id;form.reset();fill(run);get('remove').hidden=!editing;get('preview').removeAttribute('src');get('notice').textContent='';get('save').disabled=false;editor.showModal()}
 get('add').onclick=()=>openForm();get('closeBtn').onclick=()=>editor.close();editor.onclose=resetScan
 get('historyList').onclick=event=>{const id=event.target.dataset.id;if(id)openForm(id==='demo'?sample:runs.find(run=>run.id===id))}
-get('demo').onclick=()=>{showDemo=!showDemo;get('filter').value='all';get('period').value='0';render()}
+get('demo').onclick=()=>{showDemo=!showDemo;get('period').value='0';render()}
 get('factor').oninput=get('feelFactor').oninput=get('riegel').oninput=get('refKm').oninput=render
 get('mode').onchange=get('colorBy').onchange=get('weatherBy').onchange=render
-get('filter').onchange=get('metric').onchange=get('period').onchange=render
+get('metric').onchange=get('period').onchange=render
 const retry=document.createElement('button')
 retry.type='button'
 retry.hidden=true
@@ -229,11 +223,19 @@ get('file').onchange=event=>{
  readEmpty()
 }
 function store(next){try{if(!Device.save(JSON.stringify(next)))throw Error()}catch{return alert('บันทึกไม่ได้ โปรดตรวจสอบพื้นที่จัดเก็บ')};runs=next;showDemo=false;editor.close();render()}
-form.onsubmit=event=>{event.preventDefault();const data=Object.fromEntries(new FormData(form));if(!seconds(data))return alert('ระยะเวลาต้องมากกว่า 0');const rest=runs.filter(run=>run.id!==editing);if(rest.some(run=>run.date===data.date&&run.time===data.time)&&!confirm('พบรายการเวลาเดียวกัน ต้องการเพิ่มซ้ำหรือไม่?'))return;if(get('filter').value!=='all')get('filter').value=data.runType;store([...rest,{...data,id:editing||crypto.randomUUID()}])}
+form.onsubmit=event=>{event.preventDefault();const data=Object.fromEntries(new FormData(form));if(!seconds(data))return alert('ระยะเวลาต้องมากกว่า 0');const rest=runs.filter(run=>run.id!==editing);if(rest.some(run=>run.date===data.date&&run.time===data.time)&&!confirm('พบรายการเวลาเดียวกัน ต้องการเพิ่มซ้ำหรือไม่?'))return;store([...rest,{...data,id:editing||crypto.randomUUID()}])}
 get('remove').onclick=()=>{if(confirm('ลบการวิ่งนี้หรือไม่?'))store(runs.filter(run=>run.id!==editing))}
-get('exportData').onclick=()=>Device.exportFile('\ufeff'+[[...definitions.map(item=>item[1]),'ประเภทการวิ่ง'],...runs.map(run=>[...definitions.map(([key])=>run[key]),typeName(run)])].map(row=>row.join(',')).join('\r\n'),false)
-document.querySelector('footer').firstChild.textContent='เก็บข้อมูลในเครื่อง · ไม่เก็บรูปต้นฉบับ'
-document.querySelector('footer').insertAdjacentHTML('afterend','<article style="margin-top:18px"><section><button id="backup">สำรอง JSON</button><button id="restore">กู้คืน JSON</button></section><input style="display:none" id="json" type="file" accept="application/json"><small>สำรองข้อมูลก่อนลบแอปหรือเปลี่ยนเครื่อง</small></article>')
+get('exportData').onclick=()=>Device.exportFile('\ufeff'+[definitions.map(item=>item[1]),...runs.map(run=>definitions.map(([key])=>run[key]))].map(row=>row.join(',')).join('\r\n'),false)
+get('tabs').onclick=event=>{
+ const button=event.target.closest('button')
+ if(!button)return
+ for(const item of get('tabs').children){
+  get(item.dataset.tab).hidden=item!==button
+  if(item===button)item.setAttribute('aria-current','page')
+  else item.removeAttribute('aria-current')
+ }
+ scrollTo(0,0)
+}
 get('backup').onclick=()=>Device.exportFile(JSON.stringify(runs),true)
 get('restore').onclick=()=>get('json').click()
 get('json').onchange=async event=>{
@@ -244,7 +246,7 @@ get('json').onchange=async event=>{
   const saved=JSON.parse(await file.text())
   if(!Array.isArray(saved)||!saved.length)throw Error()
   const checked=saved.map(run=>{
-   const clean={id:crypto.randomUUID(),runType:typeOptions.includes(run.runType)?run.runType:''}
+   const clean={id:crypto.randomUUID()}
    for(const [key] of definitions){
     const value=String(run[key]??'')
     const pattern=({feels:/^(?:-?\d+(?:\.\d+)?)?$/,temp:/^(?:-?\d+(?:\.\d+)?)?$/,date:/^\d{4}-\d\d-\d\d$/,time:/^\d\d:\d\d$/,duration:/^\d{2,3}:[0-5]\d:[0-5]\d$/})[key]||/^(?:\d+(?:\.\d+)?)?$/
