@@ -5,6 +5,25 @@ function validTime(run){
 function legend(items){
  return '<div class="legend">'+items.map(([name,color])=>'<span style="--tone:'+color+'">'+name+'</span>').join('')+'</div>'
 }
+// กราฟเต็มจอที่เปิดอยู่: x, y คือมุมซ้ายบนและ size คือสัดส่วนของกราฟที่มองเห็น (1 = ทั้งหมด)
+let zoom
+function frame(id,width,height,left,right,top,bottom){
+ const full=zoom?.id===id,{x,y,size}=full?zoom:{x:0,y:0,size:1}
+ if(full)({width,height}=zoom)
+ const across=width-left-right,down=height-top-bottom
+ const area={full,width,height,left,top,across,down,right:width-right,bottom:height-bottom,x,y,size,
+  horizontal:part=>left+across*(part-x)/size,vertical:part=>top+down*(part-y)/size,
+  open:full?'<clipPath id="clip-'+id+'"><rect x="'+(left-2)+'" y="'+(top-6)+'" width="'+(across+8)+'" height="'+(down+12)+'"/></clipPath><g clip-path="url(#clip-'+id+')">':'<g>',
+  sized:full?' width="'+width+'" height="'+height+'"':''}
+ if(full)zoom.area=area
+ return area
+}
+function zoomTicks(first,last,step){
+ const low=Math.min(first,last),high=Math.max(first,last),ticks=[]
+ while((high-low)/step<3)step/=2
+ for(let value=Math.ceil(low/step-1e-6)*step;value<=high+step*1e-6;value+=step)ticks.push(value)
+ return ticks
+}
 // บอกวันที่ของรายการที่กราฟข้าม เพื่อไม่ให้จุดหายไปเงียบ ๆ
 function skippedText(list,points,reason){
  const skipped=list.filter(run=>!points.some(point=>point.run===run))
@@ -68,57 +87,69 @@ function comparePeriods(group,list,period,start,end){
  }).join('')
  panel.innerHTML='<h2>เทียบช่วงก่อนหน้า</h2><small>ช่วงนี้ '+dateText(start)+' – '+dateText(last)+'<br>ก่อนหน้า '+dateText(previousStart)+' – '+dateText(priorEnd)+'</small><table><thead><tr><th>ตัวชี้วัด</th><th>ช่วงนี้</th><th>ก่อนหน้า</th><th>ผลต่าง</th></tr></thead><tbody>'+rows+'</tbody></table><small>เพซติดลบ = เร็วขึ้น · Efficiency ใช้ค่าเฉลี่ยรายครั้งก่อนปรับอุณหภูมิ</small>'
 }
-function scatterPlot(list,weather=false){
+function scatterPlot(list,weather=false,kept){
  const panel=get(weather?'weather':'scatter')
  const key=get(weather?'weatherBy':'colorBy').value
  const metric=key==='temp'?'Temperature':'Feels Like'
- const points=[]
+ panel.redraw=()=>scatterPlot(list,weather,panel.run)
+ panel.pick=null
+ const all=[]
  for(const run of list){
   if(!(run.hr>0))continue
   const temp=measure(run,key)
   if(weather&&!Number.isFinite(temp))continue
-  points.push({run,temp,horizontalValue:weather?temp:Number(run.hr),verticalValue:measure(run,weather?'efficiency':'pace')})
+  all.push({run,temp,band:!Number.isFinite(temp)?3:temp<25?0:temp<30?1:2,horizontalValue:weather?temp:Number(run.hr),verticalValue:measure(run,weather?'efficiency':'pace')})
+ }
+ const points=weather?all:all.filter(point=>get('bands').querySelector('[value="'+point.band+'"]').checked)
+ if(all.length&&!points.length){
+  panel.innerHTML='<small>ซ่อนครบทั้ง '+all.length+' ครั้ง · ติ๊กกลุ่มที่มีข้อมูลเพื่อแสดงจุด</small>'
+  return
  }
  if(!points.length){
   panel.innerHTML=weather?'<small>ยังไม่มีรายการที่ระบุทั้ง HR เฉลี่ยและ '+metric+'</small>':'<small>ยังไม่มีรายการที่ระบุ HR เฉลี่ย</small>'
   return
  }
- const bands=[['ต่ำกว่า 25°','#3373bd'],['25 ถึงต่ำกว่า 30°','#168368'],['30°C ขึ้นไป','#d4622d'],['ไม่ระบุ','#889392']]
+ const colors=['#3373bd','#168368','#d4622d','#889392']
  const across=axisTicks(weather?key:'hr',points.map(point=>point.horizontalValue)),up=axisTicks(weather?'efficiency':'pace',points.map(point=>point.verticalValue))
  const left=across[0],right=across[across.length-1],low=up[0],high=up[up.length-1]
  const top=weather?high:low,bottom=weather?low:high
  let drawing=''
- for(const tick of up){
-  const vertical=16+144*(tick-top)/(bottom-top)
-  drawing+='<path d="M60 '+vertical+'H327" stroke="#dce6e0"/><text x="53" y="'+(vertical+4)+'" text-anchor="end">'+(weather?tick:clock(tick,true))+'</text>'
+ const area=frame(panel.id,350,190,60,23,16,30)
+ const upTicks=area.full?zoomTicks(top+(bottom-top)*area.y,top+(bottom-top)*(area.y+area.size),up[1]-up[0]):up
+ const acrossTicks=area.full?zoomTicks(left+(right-left)*area.x,left+(right-left)*(area.x+area.size),across[1]-across[0]):across
+ for(const tick of upTicks){
+  const vertical=area.vertical((tick-top)/(bottom-top))
+  drawing+='<path d="M60 '+vertical+'H'+area.right+'" stroke="#dce6e0"/><text x="53" y="'+(vertical+4)+'" text-anchor="end">'+(weather?+tick.toFixed(2):clock(tick,true))+'</text>'
  }
- for(const tick of across){
-  const horizontal=60+267*(tick-left)/(right-left)
-  drawing+='<path d="M'+horizontal+' 16V160" stroke="#dce6e0"/><text x="'+horizontal+'" y="179" text-anchor="middle">'+tick+'</text>'
+ for(const tick of acrossTicks){
+  const horizontal=area.horizontal((tick-left)/(right-left))
+  drawing+='<path d="M'+horizontal+' 16V'+area.bottom+'" stroke="#dce6e0"/><text x="'+horizontal+'" y="'+(area.bottom+19)+'" text-anchor="middle">'+(+tick.toFixed(2))+'</text>'
  }
+ drawing+=area.open
  for(const point of points){
-  point.horizontal=60+267*(point.horizontalValue-left)/(right-left)
-  point.vertical=16+144*(point.verticalValue-top)/(bottom-top)
-  const band=!Number.isFinite(point.temp)?3:point.temp<25?0:point.temp<30?1:2
-  drawing+='<circle cx="'+point.horizontal+'" cy="'+point.vertical+'" r="5" fill="'+(weather?'#126451':bands[band][1])+'" opacity=".82"/>'
+  point.horizontal=area.horizontal((point.horizontalValue-left)/(right-left))
+  point.vertical=area.vertical((point.verticalValue-top)/(bottom-top))
+  drawing+='<circle cx="'+point.horizontal+'" cy="'+point.vertical+'" r="5" fill="'+(weather?'#126451':colors[point.band])+'" opacity=".82"/>'
  }
- panel.innerHTML='<small>'+points.length+' ครั้ง · '+(weather?'ข้ามรายการที่ไม่มี HR หรือ '+metric:'ด้านบนคือเพซที่เร็วกว่า')+' · แตะจุดเพื่อดูรายละเอียด</small>'+(weather?'':legend(bands))+'<svg viewBox="0 0 350 190">'+drawing+'<rect width="16" height="16" rx="8" fill="none" stroke="#173d36"/></svg><output></output>'+skippedText(list,points,weather?'ไม่มี HR หรือ '+metric:'ไม่มี HR')
- const svg=panel.querySelector('svg'),marker=svg.querySelector('rect')
+ panel.innerHTML='<small>'+points.length+(points.length<all.length?' จาก '+all.length:'')+' ครั้ง · '+(weather?'ข้ามรายการที่ไม่มี HR หรือ '+metric:'ด้านบนคือเพซที่เร็วกว่า')+' · แตะจุดเพื่อดูรายละเอียด</small>'+'<svg viewBox="0 0 '+area.width+' '+area.height+'"'+area.sized+'>'+drawing+'<rect width="16" height="16" rx="8" fill="none" stroke="#173d36"/></g></svg><output></output>'+skippedText(list,all,weather?'ไม่มี HR หรือ '+metric:'ไม่มี HR')
+ const svg=panel.querySelector('svg'),marker=svg.querySelector('g>rect')
  let selected
  function show(point){
   selected=point
+  panel.run=point.run
   marker.setAttribute('x',point.horizontal-8)
   marker.setAttribute('y',point.vertical-8)
   panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+(weather?point.verticalValue.toFixed(2)+' cm/bpm':point.run.hr+' bpm · '+clock(point.verticalValue,true)+' /กม.')+' · '+metric+' '+(Number.isFinite(point.temp)?point.temp+'°C':'ไม่ระบุ')
  }
- svg.onclick=event=>{
+ panel.pick=event=>{
   const bounds=svg.getBoundingClientRect()
-  const horizontal=(event.clientX-bounds.left)*350/bounds.width
-  const vertical=(event.clientY-bounds.top)*190/bounds.height
+  const horizontal=(event.clientX-bounds.left)*area.width/bounds.width
+  const vertical=(event.clientY-bounds.top)*area.height/bounds.height
   const distance=point=>Math.hypot(horizontal-point.horizontal,vertical-point.vertical)
   const nearest=points.reduce((best,point)=>distance(point)<distance(best)?point:best)
   const overlap=points.filter(point=>point.horizontal===nearest.horizontal&&point.vertical===nearest.vertical)
   show(overlap[(overlap.indexOf(selected)+1)%overlap.length])
  }
- show(points[0])
+ if(!area.full)svg.onclick=panel.pick
+ show(points.find(point=>point.run===kept)||points[0])
 }

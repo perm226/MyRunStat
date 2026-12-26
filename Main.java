@@ -2,10 +2,12 @@ package app.runlocal.offline;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.*;
 import android.widget.Toast;
 import java.io.*;
@@ -43,6 +45,12 @@ public class Main extends Activity {
                 }finally{database.endTransaction();}
                 return true;
             }catch(Exception error){return false;}
+        }
+        @JavascriptInterface public void landscape(boolean on){
+            runOnUiThread(()->{
+                setRequestedOrientation(on?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                getWindow().getDecorView().setSystemUiVisibility(on?View.SYSTEM_UI_FLAG_FULLSCREEN:0);
+            });
         }
         @JavascriptInterface public void exportFile(String data,boolean json){
             runOnUiThread(()->{
@@ -112,9 +120,8 @@ public class Main extends Activity {
         }
     }
     @Override public void onBackPressed(){
-        browser.evaluateJavascript("document.querySelector('dialog').open",value->{
-            if("true".equals(value))browser.evaluateJavascript("editor.close()",null);
-            else moveTaskToBack(true);
+        browser.evaluateJavascript("(()=>{const box=[viewer,full,editor].find(item=>item.open);if(box)box.close();return !!box})()",value->{
+            if(!"true".equals(value))moveTaskToBack(true);
         });
     }
 }

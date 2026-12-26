@@ -29,11 +29,15 @@ function measure(run,key){
  return run[key]==null||run[key]===''?NaN:Number(run[key])
 }
 const adjustments=[{id:'temp',name:'Temperature',color:'#d16b29'},{id:'feels',name:'Feels Like',color:'#c2397a'},{id:'distance',name:'Distance',color:'#2b7bbb'}]
-function graph(id,key,list){
+function graph(id,key,list,kept){
  const panel=get(id)
+ panel.redraw=()=>graph(id,key,list,panel.run)
+ panel.pick=null
  const reference=Number(get('refKm').value)
- const picked=key==='efficiency'?adjustments.filter(({id})=>get('modes').querySelector('[value='+id+']').checked).map(item=>({...item,factor:item.id==='distance'?reference>0?Number(get('riegel').value)-1:0:Number(get(item.id==='temp'?'factor':'feelFactor').value)})):[]
+ const ticked=id=>key==='efficiency'?get('modes').querySelector('[value='+id+']').checked:id==='value'
+ const picked=key==='efficiency'?adjustments.filter(({id})=>ticked(id)).map(item=>({...item,factor:item.id==='distance'?reference>0?Number(get('riegel').value)-1:0:Number(get(item.id==='temp'?'factor':'feelFactor').value)})):[]
  const active=picked.filter(item=>item.factor>0)
+ const lines=[{id:'value',name:'ค่าดิบ',color:'#13725d'},...active.map(item=>({...item,name:'ปรับ '+item.name})),{id:'average',name:'เฉลี่ย 7 ครั้ง',color:'#5852c5'}].filter(({id})=>ticked(id))
  const points=[]
  for(const run of list.slice().reverse()){
   const value=measure(run,key)
@@ -60,21 +64,37 @@ function graph(id,key,list){
  }
  if(key==='efficiency')movingAverage(points)
  const format=value=>key==='pace'?clock(value,true):key==='duration'?clock(value):String(+value.toFixed(2))
- const values=points.flatMap(point=>[point.value,...active.map(item=>point[item.id])]).filter(Number.isFinite)
+ const values=points.flatMap(point=>lines.map(({id})=>point[id])).filter(Number.isFinite)
+ if(!values.length){
+  panel.innerHTML='<small>ไม่มีเส้นให้แสดง · '+(ticked('average')&&points.length<7?'เส้นเฉลี่ยต้องมีข้อมูล HR ครบ 7 ครั้งในช่วงที่เลือก':picked.length?'กรอกค่าชดเชยหรือติ๊กเส้นอื่นเพิ่ม':'ติ๊กอย่างน้อยหนึ่งเส้น')+'</small>'
+  return
+ }
  const ticks=axisTicks(key,values)
  const bottom=ticks[0],top=ticks[ticks.length-1]
  const first=points[0],last=points[points.length-1]
- const horizontal=point=>first.stamp===last.stamp?195:64+259*(point.stamp-first.stamp)/(last.stamp-first.stamp)
- const vertical=value=>18+132*(key==='pace'?value-bottom:top-value)/(top-bottom)
+ const area=frame(id,350,182,64,27,18,32),range=last.stamp-first.stamp
+ const horizontal=point=>area.horizontal(range?(point.stamp-first.stamp)/range:.5)
+ const vertical=value=>area.vertical((key==='pace'?value-bottom:top-value)/(top-bottom))
+ const valueAt=part=>key==='pace'?bottom+part*(top-bottom):top-part*(top-bottom)
  let drawing=''
- for(const value of ticks){
+ for(const value of area.full?zoomTicks(valueAt(area.y),valueAt(area.y+area.size),ticks[1]-ticks[0]):ticks){
   const height=vertical(value)
-  drawing+='<path d="M62 '+height+'H329" stroke="#dce6e0"/><text x="58" y="'+(height+4)+'" text-anchor="end">'+format(value)+'</text>'
+  drawing+='<path d="M62 '+height+'H'+(area.right+6)+'" stroke="#dce6e0"/><text x="58" y="'+(height+4)+'" text-anchor="end">'+format(value)+'</text>'
  }
- for(const point of first.stamp===last.stamp?[first]:[first,last]){
-  drawing+='<text x="'+horizontal(point)+'" y="174" text-anchor="'+(first.stamp===last.stamp?'middle':point===first?'start':'end')+'">'+day(point.run)+'</text>'
+ if(area.full&&range){
+  const from=first.stamp+range*area.x,until=from+range*area.size,step=Math.max(1,Math.ceil((until-from)/864e5/6))
+  const date=new Date(from)
+  date.setHours(0,0,0,0)
+  if(+date<from)date.setDate(date.getDate()+1)
+  for(;+date<=until;date.setDate(date.getDate()+step)){
+   const place=horizontal({stamp:+date})
+   drawing+='<path d="M'+place+' '+area.top+'V'+area.bottom+'" stroke="#eef2ef"/><text x="'+place+'" y="'+(area.bottom+24)+'" text-anchor="middle">'+pad(date.getDate())+'/'+pad(date.getMonth()+1)+'/'+date.getFullYear()+'</text>'
+  }
+ }else for(const point of range?[first,last]:[first]){
+  drawing+='<text x="'+horizontal(point)+'" y="'+(area.bottom+24)+'" text-anchor="'+(first.stamp===last.stamp?'middle':point===first?'start':'end')+'">'+day(point.run)+'</text>'
  }
- for(const [field,color] of [['value','#13725d'],...active.map(item=>[item.id,item.color]),['average','#5852c5']]){
+ drawing+=area.open
+ for(const {id:field,color} of lines){
   const valid=points.filter(point=>Number.isFinite(point[field]))
   if(!valid.length)continue
   const coords=valid.map(point=>horizontal(point)+','+vertical(point[field])).join(' ')
@@ -92,26 +112,28 @@ function graph(id,key,list){
    drawing+='<rect x="'+(horizontal(valid[0])-3)+'" y="'+(vertical(valid[0].average)-3)+'" width="6" height="6" fill="'+color+'"/>'
    continue
   }
-  for(const point of valid)drawing+='<circle cx="'+horizontal(point)+'" cy="'+vertical(point[field])+'" r="'+(valid.length>60?1.6:3.5)+'" fill="'+color+'"/>'
+  for(const point of valid)drawing+='<circle cx="'+horizontal(point)+'" cy="'+vertical(point[field])+'" r="'+(valid.length>60&&!area.full?1.6:3.5)+'" fill="'+color+'"/>'
  }
- panel.innerHTML='<small>'+points.length+' ครั้ง · แตะกราฟเพื่อดูค่า'+(key==='pace'?' · เร็วขึ้นอยู่ด้านบน':'')+'</small><svg viewBox="0 0 350 182">'+drawing+'<line y1="10" y2="155" stroke="#62776f" stroke-dasharray="3 4"/></svg><output></output>'+skippedText(list,points,key==='efficiency'?'ไม่มี HR':'ไม่มีค่านี้')+active.map(({id,name})=>{const shown=points.filter(point=>Number.isFinite(point[id]));return shown.length<points.length?skippedText(points.map(point=>point.run).reverse(),shown,'เส้น '+name+' ไม่มีค่า'):''}).join('')
+ panel.innerHTML='<small>'+points.length+' ครั้ง · แตะกราฟเพื่อดูค่า'+(key==='pace'?' · เร็วขึ้นอยู่ด้านบน':'')+'</small><svg viewBox="0 0 '+area.width+' '+area.height+'"'+area.sized+'>'+drawing+'<line y1="10" y2="'+(area.bottom+5)+'" stroke="#62776f" stroke-dasharray="3 4"/></g></svg><output></output>'+skippedText(list,points,key==='efficiency'?'ไม่มี HR':'ไม่มีค่านี้')+active.map(({id,name})=>{const shown=points.filter(point=>Number.isFinite(point[id]));return shown.length<points.length?skippedText(points.map(point=>point.run).reverse(),shown,'เส้น '+name+' ไม่มีค่า'):''}).join('')
  if(key==='efficiency'){
-  panel.insertAdjacentHTML('afterbegin',legend([['ค่าดิบ','#13725d'],['เฉลี่ย 7 ครั้ง','#5852c5'],...active.map(item=>['ปรับ '+item.name,item.color])]))
-  if(points.length<7)panel.insertAdjacentHTML('beforeend','<small>เส้นเฉลี่ยเริ่มเมื่อมีข้อมูล HR ครบ 7 ครั้งในช่วงที่เลือก</small>')
+  panel.insertAdjacentHTML('afterbegin',legend(lines.map(({name,color})=>[name,color])))
+  if(ticked('average')&&points.length<7)panel.insertAdjacentHTML('beforeend','<small>เส้นเฉลี่ยเริ่มเมื่อมีข้อมูล HR ครบ 7 ครั้งในช่วงที่เลือก</small>')
  }
  const svg=panel.querySelector('svg')
  function show(point){
+  panel.run=point.run
   const marker=svg.querySelector('line')
   marker.setAttribute('x1',horizontal(point))
   marker.setAttribute('x2',horizontal(point))
-  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+' · '+format(point.value)+(Number.isFinite(point.average)?' · เฉลี่ย 7 ครั้ง '+format(point.average):'')+active.map(item=>' · ปรับ '+item.name+' '+(Number.isFinite(point[item.id])?format(point[item.id]):'—')).join('')
+  panel.querySelector('output').textContent=day(point.run)+' '+point.run.time+lines.filter(({id})=>id!=='average'||Number.isFinite(point.average)).map(({id,name})=>' · '+(id==='value'&&key!=='efficiency'?'':name+' ')+(Number.isFinite(point[id])?format(point[id]):'—')).join('')
  }
- svg.onclick=event=>{
+ panel.pick=event=>{
   const bounds=svg.getBoundingClientRect()
-  const target=(event.clientX-bounds.left)*350/bounds.width
+  const target=(event.clientX-bounds.left)*area.width/bounds.width
   show(points.reduce((best,point)=>Math.abs(horizontal(point)-target)<Math.abs(horizontal(best)-target)?point:best))
  }
- show(last)
+ if(!area.full)svg.onclick=panel.pick
+ show(points.find(point=>point.run===kept)||last)
 }
 function render(){
  const period=get('period').value
@@ -139,7 +161,7 @@ get('add').onclick=()=>openForm();get('closeBtn').onclick=()=>editor.close();edi
 get('historyList').onclick=event=>{const id=event.target.dataset.id;if(id)openForm(id==='demo'?sample:runs.find(run=>run.id===id))}
 get('demo').onclick=()=>{showDemo=!showDemo;get('period').value='0';render()}
 get('factor').oninput=get('feelFactor').oninput=get('riegel').oninput=get('refKm').oninput=render
-get('modes').onchange=get('colorBy').onchange=get('weatherBy').onchange=render
+get('modes').onchange=get('bands').onchange=get('colorBy').onchange=get('weatherBy').onchange=render
 get('metric').onchange=get('period').onchange=render
 const retry=document.createElement('button')
 retry.type='button'
@@ -225,10 +247,137 @@ get('file').onchange=event=>{
  get('preview').src=URL.createObjectURL(file)
  readEmpty()
 }
+// ดูรูปเต็มจอ: เริ่มที่พอดีความกว้าง ซูมออกได้จนเห็นทั้งภาพ
+const viewer=get('viewer'),stage=get('stage'),photo=get('photo'),fingers=new Map()
+let view={scale:1,x:0,y:0}
+function placePhoto(scale,x,y){
+ const align=(offset,size,room)=>size<=room?(room-size)/2:Math.min(0,Math.max(room-size,offset))
+ view={scale,x:align(x,photo.naturalWidth*scale,stage.clientWidth),y:align(y,photo.naturalHeight*scale,stage.clientHeight)}
+ photo.style.transform=`translate(${view.x}px,${view.y}px) scale(${scale})`
+}
+const fitWidth=()=>stage.clientWidth/photo.naturalWidth
+function zoomPhoto(factor,x=stage.clientWidth/2,y=stage.clientHeight/2,moveX=0,moveY=0){
+ const scale=Math.min(fitWidth()*6,Math.max(Math.min(fitWidth(),stage.clientHeight/photo.naturalHeight),view.scale*factor))
+ const ratio=scale/view.scale
+ placePhoto(scale,x-(x-view.x)*ratio+moveX,y-(y-view.y)*ratio+moveY)
+}
+function pinch(){
+ const [first,second=first]=[...fingers.values()]
+ return {x:(first.x+second.x)/2,y:(first.y+second.y)/2,gap:Math.hypot(first.x-second.x,first.y-second.y)}
+}
+get('preview').onclick=async()=>{
+ if(!get('preview').naturalWidth)return
+ photo.src=get('preview').src
+ try{await photo.decode()}catch{return}
+ if(!editor.open||viewer.open||photo.src!==get('preview').src)return
+ viewer.showModal()
+ placePhoto(fitWidth(),0,0)
+}
+get('viewerClose').onclick=()=>viewer.close()
+viewer.onclose=()=>{fingers.clear();photo.removeAttribute('src')}
+get('zoomIn').onclick=()=>zoomPhoto(1.5)
+get('zoomOut').onclick=()=>zoomPhoto(1/1.5)
+stage.ondblclick=event=>zoomPhoto(view.scale>fitWidth()*1.01?fitWidth()/view.scale:2.5,event.clientX,event.clientY)
+stage.onpointerdown=event=>{
+ if(fingers.size===2)return
+ stage.setPointerCapture(event.pointerId)
+ fingers.set(event.pointerId,{x:event.clientX,y:event.clientY})
+}
+stage.onpointermove=event=>{
+ if(!fingers.has(event.pointerId))return
+ const before=pinch()
+ fingers.set(event.pointerId,{x:event.clientX,y:event.clientY})
+ const after=pinch()
+ zoomPhoto(before.gap&&after.gap?after.gap/before.gap:1,before.x,before.y,after.x-before.x,after.y-before.y)
+}
+stage.onpointerup=stage.onpointercancel=event=>fingers.delete(event.pointerId)
+window.addEventListener('resize',()=>{if(viewer.open)placePhoto(fitWidth(),0,0)})
 function store(next){try{if(!Device.save(JSON.stringify(next)))throw Error()}catch{return alert('บันทึกไม่ได้ โปรดตรวจสอบพื้นที่จัดเก็บ')};runs=next;showDemo=false;editor.close();render()}
 form.onsubmit=event=>{event.preventDefault();const data=Object.fromEntries(new FormData(form));if(!seconds(data))return alert('ระยะเวลาต้องมากกว่า 0');const rest=runs.filter(run=>run.id!==editing);if(rest.some(run=>run.date===data.date&&run.time===data.time)&&!confirm('พบรายการเวลาเดียวกัน ต้องการเพิ่มซ้ำหรือไม่?'))return;store([...rest,{...data,id:editing||crypto.randomUUID()}])}
 get('remove').onclick=()=>{if(confirm('ลบการวิ่งนี้หรือไม่?'))store(runs.filter(run=>run.id!==editing))}
 get('exportData').onclick=()=>Device.exportFile('\ufeff'+[definitions.map(item=>item[1]),...runs.map(run=>definitions.map(([key])=>run[key]))].map(row=>row.join(',')).join('\r\n'),false)
+const full=get('full'),body=get('fullBody'),touches=new Map()
+let home,moved
+function drawFull(){
+ if(!zoom)return
+ const panel=get(zoom.id)
+ zoom.width=Math.max(200,body.clientWidth)
+ zoom.height=Math.max(120,body.clientHeight-(zoom.id==='efficiency'?66:44))
+ zoom.x=Math.min(Math.max(0,zoom.x),1-zoom.size)
+ zoom.y=Math.min(Math.max(0,zoom.y),1-zoom.size)
+ panel.redraw()
+}
+// ซูมโดยให้ตำแหน่ง across, down (สัดส่วนของพื้นที่กราฟ) อยู่ที่เดิม
+function zoomBy(factor,across=.5,down=.5){
+ const size=Math.min(1,Math.max(.05,zoom.size*factor))
+ zoom.x+=across*(zoom.size-size)
+ zoom.y+=down*(zoom.size-size)
+ zoom.size=size
+}
+function spot(clientX,clientY){
+ const bounds=body.querySelector('svg').getBoundingClientRect(),{left,top,across,down}=zoom.area
+ return [(clientX-bounds.left-left)/across,(clientY-bounds.top-top)/down]
+}
+function grip(){
+ const [first,second=first]=[...touches.values()]
+ return {x:(first.x+second.x)/2,y:(first.y+second.y)/2,gap:Math.hypot(first.x-second.x,first.y-second.y)}
+}
+get('stat').onclick=event=>{
+ const id=event.target.dataset.full
+ if(!id)return
+ const panel=get(id)
+ home=document.createElement('div')
+ panel.replaceWith(home)
+ body.append(panel)
+ get('fullTitle').textContent=event.target.previousElementSibling.textContent+(id==='plot'?' · '+get('metric').selectedOptions[0].text:'')
+ zoom={id,x:0,y:0,size:1}
+ full.showModal()
+ Device.landscape?.(true)
+ drawFull()
+}
+full.onclose=()=>{
+ const panel=get(zoom.id)
+ zoom=null
+ touches.clear()
+ home.replaceWith(panel)
+ Device.landscape?.(false)
+ panel.redraw()
+ // ตอนหมุนกลับจอเปลี่ยนขนาดหลายจังหวะ จึงเลื่อนกลับมาที่กราฟเดิมทุกครั้งจนนิ่ง
+ const settle=()=>panel.closest('article').scrollIntoView()
+ settle()
+ addEventListener('resize',settle)
+ setTimeout(()=>removeEventListener('resize',settle),1500)
+}
+addEventListener('resize',drawFull)
+get('fullClose').onclick=()=>full.close()
+for(const [id,factor] of [['chartIn',1/1.5],['chartOut',1.5],['chartReset',20]])get(id).onclick=()=>{zoomBy(factor);drawFull()}
+body.onpointerdown=event=>{
+ if(!body.querySelector('svg'))return
+ if(!touches.size)moved=0
+ touches.set(event.pointerId,{x:event.clientX,y:event.clientY})
+ if(touches.size>1)moved=99
+ body.setPointerCapture(event.pointerId)
+}
+body.onpointermove=event=>{
+ if(!touches.has(event.pointerId)||touches.size>2)return
+ const before=grip()
+ touches.set(event.pointerId,{x:event.clientX,y:event.clientY})
+ const after=grip()
+ moved+=Math.hypot(after.x-before.x,after.y-before.y)
+ if(moved<8)return
+ zoom.x-=(after.x-before.x)/zoom.area.across*zoom.size
+ zoom.y-=(after.y-before.y)/zoom.area.down*zoom.size
+ if(before.gap&&after.gap)zoomBy(before.gap/after.gap,...spot(after.x,after.y))
+ drawFull()
+}
+body.onpointerup=body.onpointercancel=event=>{
+ if(touches.delete(event.pointerId)&&event.type==='pointerup'&&moved<8)get(zoom.id).pick?.(event)
+}
+body.onwheel=event=>{
+ if(!body.querySelector('svg'))return
+ zoomBy(event.deltaY>0?1.2:1/1.2,...spot(event.clientX,event.clientY))
+ drawFull()
+}
 get('tabs').onclick=event=>{
  const button=event.target.closest('button')
  if(!button)return
