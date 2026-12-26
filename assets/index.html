@@ -10,11 +10,12 @@
 <article id="hero"><svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" id="art"></svg><div id="summary"></div></article>
 <article id="comparison"></article><article><section><h2>Running Efficiency</h2><small>ซม./ครั้งที่หัวใจเต้น</small></section>
 <div class="graph" id="efficiency"></div>
-<label>การปรับ Efficiency<select id="mode"><option value="original">Original · ไม่ปรับ</option><option value="temp">Temperature</option><option value="feels">Feels Like</option></select></label>
+<label>การปรับ Efficiency<select id="mode"><option value="original">Original · ไม่ปรับ</option><option value="temp">Temperature</option><option value="feels">Feels Like</option><option value="distance">Distance · Riegel</option></select></label>
 <div id="settings" hidden>
 <label id="tempLabel">Temperature · bpm ต่อ °C<input id="factor" type="number" min="0" step="any" placeholder="ระบุค่าชดเชยเอง"></label>
 <label id="feelsLabel">Feels Like · bpm ต่อ °C<input id="feelFactor" type="number" min="0" step="any" placeholder="ระบุค่าชดเชยเอง"></label>
-<small>ทดลองเทียบกับ 25°C · HR ปรับแล้ว = HR เฉลี่ย − ค่าชดเชย × (°C − 25) ไม่แก้ไขข้อมูลเดิม ตั้งค่าแยกกันและใช้เฉพาะรอบนี้</small>
+<div id="distanceLabel"><label>เลขชี้กำลัง Riegel<input id="riegel" type="number" min="1" step="any" value="1.06"></label><label>ระยะอ้างอิง (กม.)<input id="refKm" type="number" min="0" step="any" value="5"></label><small>Efficiency ปรับแล้ว = Efficiency × (กม. ÷ ระยะอ้างอิง)^(เลขชี้กำลัง − 1) ไม่แก้ไขข้อมูลเดิม</small></div>
+<small id="weatherNote">ทดลองเทียบกับ 25°C · HR ปรับแล้ว = HR เฉลี่ย − ค่าชดเชย × (°C − 25) ไม่แก้ไขข้อมูลเดิม ตั้งค่าแยกกันและใช้เฉพาะรอบนี้</small>
 <p id="adjustInfo" role="status"></p></div></article>
 <article><section><h2>แนวโน้มการวิ่ง</h2><select id="metric" aria-label="เลือกแกน Y"><option value="km">ระยะทาง (กม.)</option><option value="pace">เพซ (นาที/กม.)</option><option value="hr">HR เฉลี่ย (bpm)</option><option value="max">HR สูงสุด (bpm)</option><option value="duration">ระยะเวลา (ชม:นาที:วิ)</option><option value="temp">อุณหภูมิ (°C)</option><option value="feels">Feels Like (°C)</option><option value="speed">ความเร็ว (กม./ชม.)</option><option value="cal">พลังงาน (kcal)</option><option value="cadence">รอบขา (ก้าว/นาที)</option><option value="steps">จำนวนก้าว</option></select></section><div class="graph" id="plot"></div></article>
 <article><h2>HR × Pace</h2><small>แกน X: HR เฉลี่ย (bpm) · แกน Y: เพซ (นาที/กม.)</small><label>สีของจุดตาม<select id="colorBy"><option value="temp">Temperature</option><option value="feels">Feels Like</option></select></label><div class="graph" id="scatter"></div></article>

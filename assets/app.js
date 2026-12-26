@@ -35,22 +35,25 @@ function measure(run,key){
 function graph(id,key,list){
  const panel=get(id)
  const mode=get('mode').value
- const factor=key==='efficiency'&&mode!=='original'?Number(get(mode==='temp'?'factor':'feelFactor').value):0
+ const distance=mode==='distance',reference=Number(get('refKm').value)
+ const factor=key!=='efficiency'||mode==='original'?0:distance?(reference>0?Number(get('riegel').value)-1:0):Number(get(mode==='temp'?'factor':'feelFactor').value)
  const points=[]
  for(const run of list.slice().reverse()){
   const value=measure(run,key)
   if(!Number.isFinite(value))continue
-  const temp=mode==='original'?NaN:measure(run,mode)
+  const temp=mode==='original'||distance?NaN:measure(run,mode)
   const adjustedHr=Number(run.hr)-factor*(temp-25)
-  const adjusted=factor>0&&adjustedHr>0?value*run.hr/adjustedHr:NaN
+  const adjusted=factor>0?distance?value*(run.km/reference)**factor:adjustedHr>0?value*run.hr/adjustedHr:NaN:NaN
   points.push({run,value,adjusted,stamp:+new Date(run.date+'T'+run.time)})
  }
  if(key==='efficiency'){
   get('settings').hidden=mode==='original'
   get('tempLabel').hidden=mode!=='temp'
   get('feelsLabel').hidden=mode!=='feels'
+  get('distanceLabel').hidden=!distance
+  get('weatherNote').hidden=distance
   const adjustedCount=points.filter(point=>Number.isFinite(point.adjusted)).length
-  get('adjustInfo').textContent=factor>0?'ปรับได้ '+adjustedCount+' จาก '+points.length+' ครั้งที่มี HR · ข้ามรายการที่ไม่มีค่าอากาศหรือ HR หลังปรับไม่เป็นบวก':'กรอกค่ามากกว่า 0 เพื่อแสดงเส้นเปรียบเทียบ'
+  get('adjustInfo').textContent=distance?factor>0?'ปรับทุกรอบให้เทียบเท่า '+reference+' กม. · รอบที่ไกลกว่าค่าจะสูงขึ้น รอบที่สั้นกว่าค่าจะต่ำลง':'กรอกเลขชี้กำลังมากกว่า 1 และระยะอ้างอิงมากกว่า 0':factor>0?'ปรับได้ '+adjustedCount+' จาก '+points.length+' ครั้งที่มี HR · ข้ามรายการที่ไม่มีค่าอากาศหรือ HR หลังปรับไม่เป็นบวก':'กรอกค่ามากกว่า 0 เพื่อแสดงเส้นเปรียบเทียบ'
  }
  if(!points.length){
   panel.innerHTML='<small>'+(key==='efficiency'?'ต้องมีระยะทาง ระยะเวลา และ HR เฉลี่ย':'ยังไม่มีข้อมูลสำหรับตัวชี้วัดนี้')+'</small>'
@@ -138,7 +141,7 @@ function openForm(run={}){resetScan();editing=run.id;form.reset();fill(run);get(
 get('add').onclick=()=>openForm();get('closeBtn').onclick=()=>editor.close();editor.onclose=resetScan
 get('historyList').onclick=event=>{const id=event.target.dataset.id;if(id)openForm(id==='demo'?sample:runs.find(run=>run.id===id))}
 get('demo').onclick=()=>{showDemo=!showDemo;get('filter').value='all';get('period').value='0';render()}
-get('factor').oninput=get('feelFactor').oninput=render
+get('factor').oninput=get('feelFactor').oninput=get('riegel').oninput=get('refKm').oninput=render
 get('mode').onchange=get('colorBy').onchange=get('weatherBy').onchange=render
 get('filter').onchange=get('metric').onchange=get('period').onchange=render
 const retry=document.createElement('button')
